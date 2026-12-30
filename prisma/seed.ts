@@ -1,7 +1,5 @@
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
 import { MOCK_PRODUCTS } from "../src/types";
-
-const prisma = new PrismaClient();
 
 async function main() {
   console.log("🌱 Starting database seeding...");
@@ -213,10 +211,11 @@ async function main() {
 
     if (existingInventoryCount === 0) {
       await prisma.partnerInventory.createMany({
-        data: [
-          { storeId: firstStoreId, name: "Premium Dog Chew Toys", price: 19.99 },
-          { storeId: firstStoreId, name: "Luxury Memory Foam Cat Pillow", price: 49.00 },
-        ],
+        data: MOCK_PRODUCTS.slice(0, 2).map(product => ({
+          storeId: firstStoreId,
+          productId: product.id,
+          price: product.price,
+        })),
       });
       console.log("✅ Seeded default partner store inventory.");
     } else {

@@ -42,7 +42,8 @@ if (process.env.DATABASE_URL) {
   console.warn("⚠️ Warning: DATABASE_URL is missing in .env. Falling back to in-memory mock database.");
 }
 
-const app = express();
+export const app = express();
+export const providers = { analyzeProductImage, geocodeAddress };
 const PORT = 3000;
 
 app.use(express.json());
@@ -141,6 +142,7 @@ export interface UserAccount {
   username: string;
   role: UserRole;
   password?: string;
+  tokenVersion?: number;
   createdAt: string;
 }
 
@@ -633,8 +635,11 @@ app.get("/api/admin/stats", authenticateUser, async (req, res) => {
       const totalUsers = await prisma.user.count();
       const activePartners = await prisma.partnerStore.count({ where: { approvalStatus: "ACTIVE" } });
       const pendingPartners = await prisma.partnerStore.count({ where: { approvalStatus: "PENDING" } });
-      const paidOrders = await prisma.order.findMany({ where: { paymentStatus: "PAID" }, select: { totalAmount: true } });
-      const totalRevenue = paidOrders.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+      const paidOrders = await prisma.order.aggregate({
+        where: { paymentStatus: "PAID" },
+        _sum: { total: true },
+      });
+      const totalRevenue = paidOrders._sum.total ?? 0;
 
       return res.json({
         totalRevenue,
@@ -874,7 +879,7 @@ app.post("/api/partner/apply", authenticateUser, async (req, res) => {
       }
 
       // Geocode the address
-      const geocodeResult = await geocodeAddress(address);
+      const geocodeResult = await providers.geocodeAddress(address);
       if (geocodeResult.fallbackUsed) {
         addAuditLog("GEOCODING_FALLBACK", req.user.email, `Geocoding fallback centroid triggered for: ${address}`);
       }
@@ -920,7 +925,7 @@ app.post("/api/partner/apply", authenticateUser, async (req, res) => {
   }
 
   // Geocode the address
-  const geocodeResult = await geocodeAddress(address);
+  const geocodeResult = await providers.geocodeAddress(address);
   if (geocodeResult.fallbackUsed) {
     addAuditLog("GEOCODING_FALLBACK", req.user.email, `Geocoding fallback centroid triggered for: ${address}`);
   }
@@ -1177,7 +1182,7 @@ app.post("/api/partner/ai-tag", authenticateUser, isActivePartner, async (req, r
 
   // 2. Perform AI tagging
   try {
-    const analysisResult = await analyzeProductImage(imageUrl);
+    const analysisResult = await providers.analyzeProductImage(imageUrl);
 
     // Validate using Zod
     const validation = AiTagResponseSchema.safeParse(analysisResult);
@@ -1756,13 +1761,24 @@ app.get("/api/audit-logs", (req, res) => {
 });
 
 // --- USER & PET MANAGEMENT ---
-app.get("/api/user/profile", (req, res) => {
-  return res.json(dbUsers[0]);
+function profileFor(account: UserAccount): UserProfile {
+  const existing = dbUsers.find(profile => profile.id === account.id);
+  if (existing) return existing;
+  const profile = {
+    id: account.id, username: account.username || account.name, email: account.email,
+    phone: "", membership: "Standard", bio: "", avatar: ""
+  };
+  dbUsers.push(profile);
+  return profile;
+}
+
+app.get("/api/user/profile", authenticateUser, (req, res) => {
+  return res.json(profileFor(req.user!));
 });
 
-app.put("/api/user/profile", (req, res) => {
+app.put("/api/user/profile", authenticateUser, (req, res) => {
   const { username, email, phone, bio, avatar } = req.body;
-  const user = dbUsers[0];
+  const user = profileFor(req.user!);
   if (username) user.username = username;
   if (email) user.email = email;
   if (phone) user.phone = phone;
@@ -2980,4 +2996,4 @@ async function startServer() {
   });
 }
 
-startServer();
+if (process.env.NODE_ENV !== "test") startServer();

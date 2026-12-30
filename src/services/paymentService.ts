@@ -6,7 +6,7 @@
 import crypto from "crypto";
 import Razorpay from "razorpay";
 import { prisma } from "../lib/prisma";
-import { confirmOrder, updateOrderStatus, inMemoryOrders } from "./orderService";
+import { confirmOrder, inMemoryOrders } from "./orderService";
 
 // Initialize Razorpay SDK with environment variables or fallback test keys
 const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "rzp_test_mock_key_12345";
