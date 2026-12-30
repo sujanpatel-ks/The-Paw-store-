@@ -23,7 +23,10 @@ jobs:
     - name: Install Project Dependencies
       run: npm ci
 
-    - name: Code Formatting & Lint Validation
+    - name: Generate Prisma client
+      run: npm run db:generate
+
+    - name: Type-check application and seed data
       run: npm run lint
 
     - name: Production Application Compilation

@@ -436,11 +436,7 @@ export async function getPartnerFulfillments(
         skip: offset,
         include: {
           order: {
-            include: {
-              items: true,
-              user: true,
-              address: true
-            }
+            include: { items: true }
           },
           store: true
         }
@@ -494,12 +490,7 @@ export async function updateFulfillmentStatus(
       where: { id: fulfillmentId },
       data: updateData,
       include: {
-        order: {
-          include: {
-            user: true,
-            address: true
-          }
-        },
+        order: true,
         store: true
       }
     });
